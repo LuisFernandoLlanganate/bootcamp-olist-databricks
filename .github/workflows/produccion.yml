@@ -58,7 +58,7 @@ jobs:
 
       - name: Landing de produccion
         if: ${{ inputs.subir_landing }}
-        run: ./scripts/subir_landing.sh olist_prod
+        run: bash scripts/subir_landing.sh olist_prod
 
       - name: Gobierno (idempotente)
         run: databricks bundle run olist_gobierno -t prod
