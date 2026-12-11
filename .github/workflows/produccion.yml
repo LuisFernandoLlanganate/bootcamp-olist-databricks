@@ -76,9 +76,15 @@ jobs:
 
       - name: Carga, validaciones y aceptacion
         run: databricks bundle run olist_carga_diaria -t prod --params git_sha=${{ github.sha }}
-
+        
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
       - name: Notificar si algo fallo
         if: failure()
+
         run: |
           echo "El despliegue de produccion ha fallado"
           echo "Ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
