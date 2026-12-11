@@ -61,4 +61,8 @@ for nombre, descripcion in DESCRIPCIONES.items():
           .option("overwriteSchema", "true")
           .saveAsTable(tabla))
     spark.sql(f"COMMENT ON TABLE {tabla} IS '{descripcion}'")
+    # POL-08: 30 dias de historia para auditoria y RESTORE (por defecto Delta guarda 7)
+    spark.sql(f"""ALTER TABLE {tabla} SET TBLPROPERTIES (
+        'delta.deletedFileRetentionDuration' = 'interval 30 days',
+        'delta.logRetentionDuration'         = 'interval 30 days')""")
     print(f"{tabla:<45} {len(datos):>4} filas")

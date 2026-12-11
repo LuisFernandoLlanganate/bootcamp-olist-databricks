@@ -8,14 +8,20 @@ Convenciones de los archivos .sql de src/gobierno y src/consumo:
   - Las sentencias terminan en ``;``.
   - Un comentario ``-- @tolerar_existente`` justo antes de una sentencia
     hace que un error de "ya existe" no detenga la ejecucion.
+  - Los errores transitorios del servicio (RESOURCE_EXHAUSTED, "Too many
+    requests") se reintentan con espera creciente antes de detener la tarea.
 """
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 
 MARCA_TOLERAR = '@tolerar_existente'
 _ERRORES_YA_EXISTE = ('ALREADY_EXISTS', 'ALREADY EXISTS', 'already exists')
+_ERRORES_TRANSITORIOS = ('RESOURCE_EXHAUSTED', 'Too many requests', 'TEMPORARILY_UNAVAILABLE')
+REINTENTOS = 5          # intentos totales por sentencia
+ESPERA_INICIAL = 5.0    # segundos; se duplica en cada reintento (5, 10, 20, 40)
 
 
 @dataclass(frozen=True)
@@ -118,7 +124,28 @@ def es_error_ya_existe(error: Exception) -> bool:
     return any(marca in mensaje for marca in _ERRORES_YA_EXISTE)
 
 
-def ejecutar_archivo(spark, ruta: str, variables: dict[str, str], registrar=print) -> int:
+def es_error_transitorio(error: Exception) -> bool:
+    """Limites de frecuencia o indisponibilidad momentanea del servicio."""
+    mensaje = str(error)
+    return any(marca in mensaje for marca in _ERRORES_TRANSITORIOS)
+
+
+def ejecutar_con_reintentos(spark, sql: str, intentos: int = REINTENTOS,
+                            espera: float = ESPERA_INICIAL, dormir=time.sleep, registrar=print):
+    """Ejecuta una sentencia; si el servicio responde con un error transitorio,
+    espera y reintenta. Cualquier otro error se propaga de inmediato."""
+    for intento in range(1, intentos + 1):
+        try:
+            return spark.sql(sql)
+        except Exception as error:  # noqa: BLE001 - se reclasifica abajo
+            if not es_error_transitorio(error) or intento == intentos:
+                raise
+            pausa = espera * 2 ** (intento - 1)
+            registrar(f'        limite de frecuencia del servicio; reintento {intento}/{intentos - 1} en {pausa:.0f} s')
+            dormir(pausa)
+
+
+def ejecutar_archivo(spark, ruta: str, variables: dict[str, str], registrar=print, dormir=time.sleep) -> int:
     """Ejecuta un archivo SQL sentencia a sentencia. Devuelve cuantas ejecuto."""
     with open(ruta, encoding='utf-8') as f:
         texto = sustituir(f.read(), variables)
@@ -129,7 +156,7 @@ def ejecutar_archivo(spark, ruta: str, variables: dict[str, str], registrar=prin
             (l.strip() for l in sentencia.sql.splitlines()
              if l.strip() and not l.strip().startswith('--')), '')
         try:
-            spark.sql(sentencia.sql)
+            ejecutar_con_reintentos(spark, sentencia.sql, dormir=dormir, registrar=registrar)
             ejecutadas += 1
             registrar(f'  [{numero:02d}] OK      {primera_linea[:90]}')
         except Exception as error:  # noqa: BLE001 - se reclasifica abajo

@@ -66,3 +66,43 @@ def test_ejecutar_archivo_tolera_solo_lo_marcado(tmp_path):
 def test_reconoce_errores_de_ya_existe():
     assert es_error_ya_existe(RuntimeError('[POLICY_ALREADY_EXISTS] ...'))
     assert not es_error_ya_existe(RuntimeError('PERMISSION_DENIED'))
+
+
+# --- Reintentos ante limites de frecuencia del servicio --------------------
+
+class SparkConLimite:
+    """Responde RESOURCE_EXHAUSTED las primeras `fallos` veces y luego ejecuta."""
+    def __init__(self, fallos, mensaje='RESOURCE_EXHAUSTED: Too many requests. Please wait a moment'):
+        self.fallos, self.mensaje, self.ejecutado = fallos, mensaje, []
+
+    def sql(self, sentencia):
+        if self.fallos:
+            self.fallos -= 1
+            raise RuntimeError(self.mensaje)
+        self.ejecutado.append(sentencia)
+
+
+def test_reintenta_ante_limite_de_frecuencia():
+    from sql_utils import ejecutar_con_reintentos
+    spark, pausas = SparkConLimite(fallos=2), []
+    ejecutar_con_reintentos(spark, 'ALTER GOVERNED TAG pii SET VALUES (1)', dormir=pausas.append, registrar=lambda _: None)
+    assert spark.ejecutado == ['ALTER GOVERNED TAG pii SET VALUES (1)']
+    assert pausas == [5.0, 10.0]
+
+
+def test_se_rinde_tras_agotar_los_intentos():
+    import pytest
+    from sql_utils import ejecutar_con_reintentos
+    spark, pausas = SparkConLimite(fallos=10), []
+    with pytest.raises(RuntimeError, match='RESOURCE_EXHAUSTED'):
+        ejecutar_con_reintentos(spark, 'SELECT 1', dormir=pausas.append, registrar=lambda _: None)
+    assert len(pausas) == 4
+
+
+def test_no_reintenta_errores_permanentes():
+    import pytest
+    from sql_utils import ejecutar_con_reintentos
+    spark, pausas = SparkConLimite(fallos=1, mensaje='[UNRESOLVED_COLUMN] d.date_entrega_sk'), []
+    with pytest.raises(RuntimeError, match='UNRESOLVED_COLUMN'):
+        ejecutar_con_reintentos(spark, 'SELECT 1', dormir=pausas.append, registrar=lambda _: None)
+    assert pausas == []

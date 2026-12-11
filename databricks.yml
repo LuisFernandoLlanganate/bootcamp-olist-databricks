@@ -71,8 +71,8 @@ targets:
     variables:
       catalogo: olist_dev
 
-  # Entorno efimero de la integracion continua. Lo crea y destruye
-  # .github/workflows/ci.yml en cada propuesta de cambio.
+  # Entorno de la integracion continua. Lo despliega y valida
+  # .github/workflows/ci.yml en cada pull request; lo vacia limpieza.yml.
   ci:
     mode: development
     workspace:

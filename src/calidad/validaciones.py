@@ -119,21 +119,22 @@ registrar("contraste_pagos", "gold", "importe_pago bronze/gold", pagos_bronze, p
 
 # COMMAND ----------
 
+# (hecho, clave en el hecho, dimension, clave en la dimension)
 RELACIONES = [
-    ("gold.fct_sales", "customer_sk", "gold.dim_customer"),
-    ("gold.fct_sales", "product_sk", "gold.dim_product"),
-    ("gold.fct_sales", "category_sk", "gold.dim_category"),
-    ("gold.fct_sales", "seller_sk", "gold.dim_seller"),
-    ("gold.fct_sales", "date_sk", "gold.dim_date"),
-    ("gold.fct_payments", "customer_sk", "gold.dim_customer"),
-    ("gold.fct_delivery", "geography_sk", "gold.dim_geography"),
-    ("gold.fct_delivery", "date_entrega_sk", "gold.dim_date"),
-    ("gold.fct_reviews", "customer_sk", "gold.dim_customer"),
+    ("gold.fct_sales", "customer_sk", "gold.dim_customer", "customer_sk"),
+    ("gold.fct_sales", "product_sk", "gold.dim_product", "product_sk"),
+    ("gold.fct_sales", "category_sk", "gold.dim_category", "category_sk"),
+    ("gold.fct_sales", "seller_sk", "gold.dim_seller", "seller_sk"),
+    ("gold.fct_sales", "date_sk", "gold.dim_date", "date_sk"),
+    ("gold.fct_payments", "customer_sk", "gold.dim_customer", "customer_sk"),
+    ("gold.fct_delivery", "geography_sk", "gold.dim_geography", "geography_sk"),
+    ("gold.fct_delivery", "date_entrega_sk", "gold.dim_date", "date_sk"),
+    ("gold.fct_reviews", "customer_sk", "gold.dim_customer", "customer_sk"),
 ]
-for hecho, clave, dimension in RELACIONES:
+for hecho, clave, dimension, clave_dim in RELACIONES:
     huerfanas = valor(f"""
         SELECT count(*) FROM {hecho} AS f
-        LEFT ANTI JOIN {dimension} AS d ON f.{clave} = d.{clave}
+        LEFT ANTI JOIN {dimension} AS d ON f.{clave} = d.{clave_dim}
     """)
     registrar("integridad_referencial", "gold", f"{hecho}.{clave} -> {dimension}", 0, huerfanas, huerfanas == 0)
 

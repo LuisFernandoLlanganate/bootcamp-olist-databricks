@@ -25,11 +25,20 @@ declare -A OLIST=(
   [category_translation]=product_category_name_translation.csv
 )
 
+# El volumen debe existir (scripts/01_crear_estructura.sql). Si no, se detiene aqui.
+databricks fs ls "${DESTINO}" > /dev/null
+
+subir() {
+  # La CLI no crea carpetas intermedias en un volumen: se crean antes de copiar.
+  databricks fs mkdir "${DESTINO}/$2"
+  databricks fs cp "$1" "${DESTINO}/$2/" --overwrite
+}
+
 for carpeta in "${!OLIST[@]}"; do
-  databricks fs cp "datos/olist/${OLIST[$carpeta]}" "${DESTINO}/olist/${carpeta}/" --overwrite
+  subir "datos/olist/${OLIST[$carpeta]}" "olist/${carpeta}"
 done
-databricks fs cp datos/crm/clientes_crm.csv "${DESTINO}/crm/clientes/" --overwrite
-databricks fs cp datos/simulacion/sellers_cambios_lote_01.csv "${DESTINO}/simulacion/sellers_cambios/" --overwrite
+subir datos/crm/clientes_crm.csv crm/clientes
+subir datos/simulacion/sellers_cambios_lote_01.csv simulacion/sellers_cambios
 
 databricks fs ls -l "${DESTINO}/olist/orders/"
 echo "Landing de ${CATALOGO} lista: 11 archivos en 11 carpetas."
