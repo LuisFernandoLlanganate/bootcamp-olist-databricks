@@ -50,8 +50,12 @@ def main(ruta_resumen: str, target: str, catalogo: str, git_sha: str) -> int:
     respuesta = w.statement_execution.execute_statement(
         statement=sentencia, warehouse_id=almacen.id, wait_timeout='50s')
     estado = respuesta.status.state.value
+    if estado != 'SUCCEEDED':
+        error = respuesta.status.error.message if respuesta.status.error else 'sin detalle'
+        print(f'No se pudo registrar el despliegue en {catalogo}.gobierno.deployment_assets ({estado}): {error}')
+        return 1
     print(f'{len(filas)} recursos registrados en {catalogo}.gobierno.deployment_assets ({estado})')
-    return 0 if estado == 'SUCCEEDED' else 1
+    return 0
 
 
 if __name__ == '__main__':
